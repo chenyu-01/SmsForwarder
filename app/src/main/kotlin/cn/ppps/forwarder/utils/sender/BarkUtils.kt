@@ -1,32 +1,24 @@
 package cn.ppps.forwarder.utils.sender
 
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
-import android.util.Base64
 import cn.ppps.forwarder.database.entity.Rule
 import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.entity.result.BarkResult
 import cn.ppps.forwarder.entity.setting.BarkSetting
-import cn.ppps.forwarder.utils.Log
-import cn.ppps.forwarder.utils.RandomUtils
 import cn.ppps.forwarder.utils.SendUtils
 import cn.ppps.forwarder.utils.SettingUtils
-import cn.ppps.forwarder.utils.interceptor.BasicAuthInterceptor
-import cn.ppps.forwarder.utils.interceptor.LoggingInterceptor
 import com.google.gson.Gson
-import com.xuexiang.xhttp2.XHttp
-import com.xuexiang.xhttp2.callback.SimpleCallBack
-import com.xuexiang.xhttp2.exception.ApiException
-import java.net.URLEncoder
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.IvParameterSpec
-import javax.crypto.spec.SecretKeySpec
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 
-@Suppress("RegExpRedundantEscape", "UselessCallOnNotNull", "CanUnescapeDollarLiteral")
 class BarkUtils {
     companion object {
-
-        private val TAG: String = BarkUtils::class.java.simpleName
 
         fun sendMsg(
             setting: BarkSetting,
@@ -36,7 +28,6 @@ class BarkUtils {
             logId: Long = 0L,
             msgId: Long = 0L
         ) {
-            //Log.i(TAG, "sendMsg setting:$setting msgInfo:$msgInfo rule:$rule senderIndex:$senderIndex logId:$logId msgId:$msgId")
             val title: String = if (rule != null) {
                 msgInfo.getTitleForSend(setting.title, rule.regexReplace, rule.title)
             } else {
@@ -46,19 +37,6 @@ class BarkUtils {
                 msgInfo.getContentForSend(rule.smsTemplate, rule.regexReplace, rule.title)
             } else {
                 msgInfo.getContentForSend(SettingUtils.smsTemplate)
-            }
-
-            val requestUrl: String = setting.server //推送地址
-            Log.i(TAG, "requestUrl:$requestUrl")
-
-            //支持HTTP基本认证(Basic Authentication)
-            val regex = "^(https?://)([^:]+):([^@]+)@(.+)"
-            val matches = Regex(regex, RegexOption.IGNORE_CASE).findAll(requestUrl).toList().flatMap(MatchResult::groupValues)
-            Log.i(TAG, "matches = $matches")
-            val request = if (matches.isNotEmpty()) {
-                XHttp.post(matches[1] + matches[4]).addInterceptor(BasicAuthInterceptor(matches[2], matches[3]))
-            } else {
-                XHttp.post(requestUrl)
             }
 
             val msgMap: MutableMap<String, Any> = mutableMapOf()
@@ -93,97 +71,53 @@ class BarkUtils {
                 msgMap["autoCopy"] = 1
             }
 
-            val requestMsg: String = Gson().toJson(msgMap)
-            Log.i(TAG, "requestMsg:$requestMsg")
-            //推送加密
-            if (setting.transformation.isNullOrBlank() || "none" == setting.transformation || setting.key.isNullOrBlank()) {
-                request.upJson(requestMsg)
-            } else {
-                val transformation = setting.transformation.replace("AES128", "AES").replace("AES192", "AES").replace("AES256", "AES")
-                if (setting.iv.isNullOrBlank()) {
-                    // 留空则随机产生，GCM用12位，其他用16位
-                    val ivLength = if (setting.transformation.contains("GCM")) 12 else 16
-                    setting.iv = RandomUtils.getRandomNumbersAndLetters(ivLength).toString()
-                    request.params("iv", URLEncoder.encode(setting.iv, "UTF-8"))
-                }
-                val ciphertext = encrypt(requestMsg, transformation, setting.key, setting.iv)
-                //Log.d(TAG, "ciphertext: $ciphertext")
-                //val plainText = decrypt(ciphertext, transformation, setting.key, setting.iv)
-                //Log.d(TAG, "plainText: $plainText")
-                //request.params("ciphertext", URLEncoder.encode(ciphertext, "UTF-8"))
-                //request.params("iv", URLEncoder.encode(setting.iv, "UTF-8"))
-                request.params("ciphertext", ciphertext)
-                request.headers("Content-Type", "application/x-www-form-urlencoded")
+            fun complete(success: Boolean, summary: String) {
+                val status = if (success) 2 else 0
+                SendUtils.updateLogs(logId, status, summary)
+                SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
             }
 
-            request.ignoreHttpsCert() //忽略https证书
-                .keepJson(true)
-                .retryCount(SettingUtils.requestRetryTimes) //超时重试的次数
-                .retryDelay(SettingUtils.requestDelayTime * 1000) //超时重试的延迟时间
-                .retryIncreaseDelay(SettingUtils.requestDelayTime * 1000) //超时重试叠加延时
-                .timeStamp(true) //url自动追加时间戳，避免缓存
-                .addInterceptor(LoggingInterceptor(logId)) //增加一个log拦截器, 记录请求日志
-                .execute(object : SimpleCallBack<String>() {
-
-                    override fun onError(e: ApiException) {
-                        Log.e(TAG, e.detailMessage)
-                        val status = 0
-                        SendUtils.updateLogs(logId, status, e.displayMessage)
-                        SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
+            val request = try {
+                BarkRequest.create(setting, Gson().toJson(msgMap))
+            } catch (_: Exception) {
+                complete(false, "Invalid Bark URL or encryption settings")
+                return
+            }
+            val client = BarkRequest.client.newBuilder()
+                .callTimeout(SettingUtils.requestTimeout.toLong(), TimeUnit.SECONDS)
+                .build()
+            val retries = SettingUtils.requestRetryTimes
+            val delayMs = SettingUtils.requestDelayTime * 1000L
+            fun send(attempt: Int) {
+                client.newCall(request).enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (e is SSLException) {
+                            complete(false, "Bark TLS verification failed")
+                        } else if (attempt < retries) {
+                            Handler(Looper.getMainLooper()).postDelayed({ send(attempt + 1) }, delayMs * (attempt + 1))
+                        } else {
+                            complete(false, "Bark network error")
+                        }
                     }
 
-                    override fun onSuccess(response: String) {
-                        Log.i(TAG, response)
-
-                        val resp = Gson().fromJson(response, BarkResult::class.java)
-                        val status = if (resp?.code == 200L) 2 else 0
-                        SendUtils.updateLogs(logId, status, response)
-                        SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
-
+                    override fun onResponse(call: Call, response: Response) {
+                        response.use {
+                            if (!it.isSuccessful) {
+                                complete(false, "Bark HTTP ${it.code()}")
+                                return
+                            }
+                            // A server can echo the URL or payload. Retain only the numeric status.
+                            val code = try {
+                                Gson().fromJson(it.body()?.charStream(), BarkResult::class.java)?.code
+                            } catch (_: Exception) {
+                                null
+                            }
+                            complete(code == 200L, if (code == null) "Invalid Bark response" else "Bark $code")
+                        }
                     }
-
                 })
-
-        }
-
-        fun encrypt(plainText: String, transformation: String, key: String, iv: String): String {
-            //Log.d(TAG, "plainText: $plainText, transformation: $transformation, key: $key, iv: $iv")
-            val cipher = Cipher.getInstance(transformation)
-            val keySpec = SecretKeySpec(key.toByteArray(), "AES")
-            if (transformation.contains("ECB")) {
-                cipher.init(Cipher.ENCRYPT_MODE, keySpec)
-            } else if (transformation.contains("CBC")) {
-                val ivSpec = IvParameterSpec(iv.toByteArray())
-                cipher.init(Cipher.ENCRYPT_MODE, keySpec, ivSpec)
-            } else if (transformation.contains("GCM")) {
-                val gcmSpec = GCMParameterSpec(128, iv.toByteArray())
-                cipher.init(Cipher.ENCRYPT_MODE, keySpec, gcmSpec)
-            } else {
-                throw IllegalArgumentException("Unsupported transformation: $transformation")
             }
-            val encryptedBytes = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
-            return Base64.encodeToString(encryptedBytes, Base64.NO_WRAP)
+            send(0)
         }
-
-        fun decrypt(encryptedText: String, transformation: String, key: String, iv: String): String {
-            //Log.d(TAG, "encryptedText: $encryptedText, transformation: $transformation, key: $key, iv: $iv")
-            val cipher = Cipher.getInstance(transformation)
-            val keySpec = SecretKeySpec(key.toByteArray(), "AES")
-            if (transformation.contains("ECB")) {
-                cipher.init(Cipher.DECRYPT_MODE, keySpec)
-            } else if (transformation.contains("CBC")) {
-                val ivSpec = IvParameterSpec(iv.toByteArray())
-                cipher.init(Cipher.DECRYPT_MODE, keySpec, ivSpec)
-            } else if (transformation.contains("GCM")) {
-                val gcmSpec = GCMParameterSpec(128, iv.toByteArray())
-                cipher.init(Cipher.DECRYPT_MODE, keySpec, gcmSpec)
-            } else {
-                throw IllegalArgumentException("Unsupported transformation: $transformation")
-            }
-            val encryptedBytes = Base64.decode(encryptedText, Base64.NO_WRAP)
-            val decryptedBytes = cipher.doFinal(encryptedBytes)
-            return String(decryptedBytes, Charsets.UTF_8)
-        }
-
     }
 }

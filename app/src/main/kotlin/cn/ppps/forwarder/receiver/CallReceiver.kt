@@ -30,37 +30,31 @@ open class CallReceiver : PhoneStateReceiver() {
 
     //来电提醒
     override fun onIncomingCallReceived(context: Context, number: String?, start: Date) {
-        Log.d(TAG, "onIncomingCallReceived：$number")
         sendNotice(context, 4, number)
     }
 
     //来电接通
     override fun onIncomingCallAnswered(context: Context, number: String?, start: Date) {
-        Log.d(TAG, "onIncomingCallAnswered：$number")
         sendNotice(context, 5, number)
     }
 
     //来电挂机
     override fun onIncomingCallEnded(context: Context, number: String?, start: Date, end: Date) {
-        Log.d(TAG, "onIncomingCallEnded：$number")
         sendCallMsg(context, 1, number)
     }
 
     //去电拨出
     override fun onOutgoingCallStarted(context: Context, number: String?, start: Date) {
-        Log.d(TAG, "onOutgoingCallStarted：$number")
         sendNotice(context, 6, number)
     }
 
     //去电挂机
     override fun onOutgoingCallEnded(context: Context, number: String?, start: Date, end: Date) {
-        Log.d(TAG, "onOutgoingCallEnded：$number")
         sendCallMsg(context, 2, number)
     }
 
     //未接来电
     override fun onMissedCall(context: Context, number: String?, start: Date) {
-        Log.d(TAG, "onMissedCall：$number")
         sendCallMsg(context, 3, number)
     }
 
@@ -97,9 +91,7 @@ open class CallReceiver : PhoneStateReceiver() {
         Thread.sleep(1000)
 
         //获取后一条通话记录
-        Log.d(TAG, "callType = $callType, phoneNumber = $phoneNumber")
         val callInfo: CallInfo? = PhoneUtils.getLastCallInfo(callType, phoneNumber)
-        Log.d(TAG, "callInfo = $callInfo")
         if (callInfo?.number == null) {
             Log.w(TAG, "查不到通话记录直接发通知")
             sendNotice(context, callType, phoneNumber)

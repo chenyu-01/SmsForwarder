@@ -282,7 +282,6 @@ class SendersFragment : BaseFragment<FragmentSendersBinding?>(),
     }
 
     override fun onItemClicked(view: View?, item: Sender) {
-        Log.e(TAG, item.toString())
         when (view?.id) {
             R.id.iv_copy -> {
                 PageOption.to(getFragment(item.type))

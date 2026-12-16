@@ -84,7 +84,6 @@ class ActionWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val taskConditionsJson = inputData.getString(TaskWorker.TASK_CONDITIONS)
         val taskActionsJson = inputData.getString(TaskWorker.TASK_ACTIONS)
         val msgInfoJson = inputData.getString(TaskWorker.MSG_INFO)
-        Log.d(TAG, "taskId: $taskId, taskActionsJson: $taskActionsJson, msgInfoJson: $msgInfoJson")
         if (taskId == -1L || taskActionsJson.isNullOrEmpty() || msgInfoJson.isNullOrEmpty()) {
             Log.d(TAG, "taskId is -1L or actionSetting is null")
             return Result.failure()
@@ -368,7 +367,6 @@ class ActionWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
                         val logsList = Core.logs.getIdsByTimeAndStatus(resendSetting.hours, resendSetting.statusList)
                         logsList.forEach { item ->
-                            Log.d(TAG, "resend logsList item: $item")
                             SendUtils.retrySendMsg(item.id)
                         }
 

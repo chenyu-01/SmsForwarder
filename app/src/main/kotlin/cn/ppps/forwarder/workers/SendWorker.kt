@@ -73,7 +73,6 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     val key = CipherUtils.md5(msgInfo.type + msgInfo.from + msgInfo.content)
                     val timestamp: Long = System.currentTimeMillis()
                     var timestampPrev: Long by HistoryUtils(key, timestamp)
-                    Log.d(TAG, "duplicateMessagesLimits=$duplicateMessagesLimits, timestamp=$timestamp, timestampPrev=$timestampPrev, msgInfo=$msgInfo")
                     if (timestampPrev != timestamp && timestamp - timestampPrev <= duplicateMessagesLimits) {
                         Log.e(TAG, "过滤重复消息机制")
                         timestampPrev = timestamp
@@ -89,7 +88,6 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
                 val ruleListMatched: MutableList<Rule> = mutableListOf()
                 for (rule in ruleList) {
-                    Log.d(TAG, rule.toString())
                     if (rule.checkMsg(msgInfo)) ruleListMatched.add(rule)
                 }
                 if (ruleListMatched.isEmpty()) {
@@ -155,7 +153,6 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
 
             if (!ruleSetting.checkMsg(msgInfo)) {
-                Log.d(TAG, "TASK-${task.id}：ruleSetting is not matched, msgInfo = $msgInfo, ruleSetting = $ruleSetting")
                 continue
             }
 

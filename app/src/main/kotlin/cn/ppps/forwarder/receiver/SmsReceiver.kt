@@ -53,14 +53,12 @@ class SmsReceiver : BroadcastReceiver() {
                 }
 
                 from = intent.getStringExtra("address") ?: ""
-                Log.d(TAG, "from = $from, msg = $msg")
             } else {
                 for (smsMessage in Telephony.Sms.Intents.getMessagesFromIntent(intent)) {
                     from = smsMessage.displayOriginatingAddress
                     msg += smsMessage.messageBody
                 }
             }
-            Log.d(TAG, "from = $from, msg = $msg")
 
             //短信指令
             if (SettingUtils.enableSmsCommand && msg.startsWith("smsf#")) {
@@ -107,7 +105,6 @@ class SmsReceiver : BroadcastReceiver() {
             }
 
             val msgInfo = MsgInfo("sms", from, msg, Date(), simInfo, simSlot, subscription)
-            Log.d(TAG, "msgInfo = $msgInfo")
 
             val request = OneTimeWorkRequestBuilder<SendWorker>().setInputData(
                 workDataOf(
@@ -172,7 +169,6 @@ class SmsReceiver : BroadcastReceiver() {
                         val text = part.javaClass.getMethod("getData").invoke(part) as? String
                         // 处理文本信息
                         if (text != null) {
-                            Log.d(TAG, "Text: $text")
                             msg += text
                         }
                     }

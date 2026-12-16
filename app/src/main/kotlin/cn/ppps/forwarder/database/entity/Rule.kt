@@ -237,7 +237,6 @@ data class Rule(
                 else -> {}
             }
         }
-        Log.i(TAG, "rule:$this checkMsg:$msg checked:$mixChecked")
         return mixChecked
     }
 
@@ -284,7 +283,6 @@ data class Rule(
             evaluateCondition(value)
         }
 
-        Log.i(TAG, "checkValue $msgValue $check $value checked:$checked")
         return checked
     }
 

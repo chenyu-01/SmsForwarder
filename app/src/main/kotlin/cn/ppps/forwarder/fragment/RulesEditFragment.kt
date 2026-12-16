@@ -360,7 +360,6 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                 R.id.btn_save -> {
                     val ruleNew = checkForm()
                     if (isClone) ruleNew.id = 0
-                    Log.d(TAG, ruleNew.toString())
                     viewModel.insertOrUpdate(ruleNew)
                     XToastUtils.success(R.string.tipSaveSuccess)
                     popToBack()
@@ -433,7 +432,6 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             override fun onDragFinished() {
                 senderListSelected = senderRecyclerAdapter.itemList
                 //senderRecyclerAdapter.notifyDataSetChanged()
-                Log.d(TAG, "onDragFinished: $senderListSelected")
             }
         })
         val senderTouchHelper = ItemTouchHelper(senderMoveCallback)
@@ -542,11 +540,9 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             }
 
             override fun onSuccess(rule: Rule) {
-                Log.d(TAG, rule.senderList.toString())
                 rule.senderList.forEach {
                     senderId = it.id
                     senderListSelected.add(it)
-                    Log.d(TAG, it.toString())
                 }
 
                 if (isClone) {
@@ -555,7 +551,6 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                 } else {
                     titleBar?.setSubTitle(getString(R.string.edit_rule))
                 }
-                Log.d(TAG, rule.toString())
 
                 checkSenderLogicShow()
                 binding!!.rgSenderLogic.check(rule.getSenderLogicCheckId())

@@ -23,7 +23,6 @@ import cn.ppps.forwarder.utils.KEY_SENDER_CLONE
 import cn.ppps.forwarder.utils.KEY_SENDER_ID
 import cn.ppps.forwarder.utils.KEY_SENDER_TEST
 import cn.ppps.forwarder.utils.KEY_SENDER_TYPE
-import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
 import cn.ppps.forwarder.utils.sender.BarkUtils
@@ -48,7 +47,6 @@ import java.util.Date
 @Suppress("PrivatePropertyName")
 class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickListener {
 
-    private val TAG: String = BarkFragment::class.java.simpleName
     private var titleBar: TitleBar? = null
     private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
     private var mCountDownHelper: CountDownButtonHelper? = null
@@ -116,10 +114,10 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
             BARK_ENCRYPTION_ALGORITHM_MAP.forEach {
                 if (it.value == item) transformation = it.key
             }
-        }
-        binding!!.spEncryptionAlgorithm.setOnNothingSelectedListener {
-            binding!!.spEncryptionAlgorithm.selectedIndex = 0
-            transformation = "none"
+            binding!!.etEncryptionIv.isEnabled = !transformation.contains("GCM")
+            if (!binding!!.etEncryptionIv.isEnabled) {
+                binding!!.etEncryptionIv.text?.clear()
+            }
         }
         binding!!.spEncryptionAlgorithm.selectedIndex = 0
 
@@ -140,8 +138,8 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
             override fun onSubscribe(d: Disposable) {}
 
             override fun onError(e: Throwable) {
-                e.printStackTrace()
-                Log.e(TAG, "onError:$e")
+                XToastUtils.error(R.string.invalid_bark_server)
+                popToBack()
             }
 
             override fun onSuccess(sender: Sender) {
@@ -154,7 +152,6 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
                 binding!!.etName.setText(sender.name)
                 binding!!.sbEnable.isChecked = sender.status == 1
                 val settingVo = Gson().fromJson(sender.jsonSetting, BarkSetting::class.java)
-                Log.d(TAG, settingVo.toString())
                 if (settingVo != null) {
                     binding!!.etServer.setText(settingVo.server)
                     binding!!.etGroup.setText(settingVo.group)
@@ -167,14 +164,17 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
                         if (it.key == settingVo.level) binding!!.spLevel.setSelectedItem(it.value)
                     }
                     binding!!.etTitleTemplate.setText(settingVo.title)
-                    BARK_ENCRYPTION_ALGORITHM_MAP.forEach {
-                        if (it.value == settingVo.transformation) {
-                            transformation = it.value
-                            binding!!.spEncryptionAlgorithm.setSelectedItem(it.value)
-                        }
+                    val algorithm = BARK_ENCRYPTION_ALGORITHM_MAP[settingVo.transformation]
+                    if (algorithm == null) {
+                        XToastUtils.error(R.string.invalid_bark_server)
+                        popToBack()
+                        return
                     }
+                    transformation = settingVo.transformation
+                    binding!!.spEncryptionAlgorithm.setSelectedItem(algorithm)
                     binding!!.etEncryptionKey.setText(settingVo.key)
-                    binding!!.etEncryptionIv.setText(settingVo.iv)
+                    binding!!.etEncryptionIv.isEnabled = !transformation.contains("GCM")
+                    if (binding!!.etEncryptionIv.isEnabled) binding!!.etEncryptionIv.setText(settingVo.iv)
                     binding!!.etAutoCopyTemplate.setText(settingVo.autoCopy)
                 }
             }
@@ -199,13 +199,10 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
                     Thread {
                         try {
                             val settingVo = checkSetting()
-                            Log.d(TAG, settingVo.toString())
                             val name = binding!!.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
                             val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
                             BarkUtils.sendMsg(settingVo, msgInfo)
                         } catch (e: Exception) {
-                            e.printStackTrace()
-                            Log.e(TAG, "onClick error:$e")
                             LiveEventBus.get(EVENT_TOAST_ERROR, String::class.java).post(e.message.toString())
                         }
                         LiveEventBus.get(KEY_SENDER_TEST, String::class.java).post("finish")
@@ -237,7 +234,6 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
                     val settingVo = checkSetting()
                     if (isClone) senderId = 0
                     val senderNew = Sender(senderId, senderType, name, Gson().toJson(settingVo), status)
-                    Log.d(TAG, senderNew.toString())
 
                     viewModel.insertOrUpdate(senderNew)
                     XToastUtils.success(R.string.tipSaveSuccess)
@@ -247,14 +243,12 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
             }
         } catch (e: Exception) {
             XToastUtils.error(e.message.toString())
-            e.printStackTrace()
-            Log.e(TAG, "onClick error:$e")
         }
     }
 
     private fun checkSetting(): BarkSetting {
         val server = binding!!.etServer.text.toString().trim()
-        if (!CommonUtils.checkUrl(server, false)) {
+        if (!server.startsWith("https://", ignoreCase = true) || !CommonUtils.checkUrl(server, false)) {
             throw Exception(getString(R.string.invalid_bark_server))
         }
         val group = binding!!.etGroup.text.toString().trim()
@@ -272,18 +266,16 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
         val title = binding!!.etTitleTemplate.text.toString().trim()
         val autoCopy = binding!!.etAutoCopyTemplate.text.toString().trim()
         val key = binding!!.etEncryptionKey.text.toString().trim()
-        val iv = binding!!.etEncryptionIv.text.toString().trim()
-        if (transformation.startsWith("AES128") && key.length != 16) {
+        val iv = if (transformation.contains("GCM")) "" else binding!!.etEncryptionIv.text.toString().trim()
+        if (transformation.startsWith("AES128") && key.toByteArray().size != 16) {
             throw Exception(getString(R.string.bark_encryption_key_error1))
-        } else if (transformation.startsWith("AES192") && key.length != 24) {
+        } else if (transformation.startsWith("AES192") && key.toByteArray().size != 24) {
             throw Exception(getString(R.string.bark_encryption_key_error2))
-        } else if (transformation.startsWith("AES256") && key.length != 32) {
+        } else if (transformation.startsWith("AES256") && key.toByteArray().size != 32) {
             throw Exception(getString(R.string.bark_encryption_key_error3))
         }
-        if (transformation.contains("CBC") && iv.isNotEmpty() && iv.length != 16) {
+        if (transformation.contains("CBC") && iv.isNotEmpty() && iv.toByteArray().size != 16) {
             throw Exception(getString(R.string.bark_encryption_key_error4))
-        } else if (transformation.contains("GCM") && iv.isNotEmpty() && iv.length != 12) {
-            throw Exception(getString(R.string.bark_encryption_key_error5))
         }
 
         return BarkSetting(server, group, icon, sound, badge, url, barkLevel, title, transformation, key, iv, call, autoCopy)
