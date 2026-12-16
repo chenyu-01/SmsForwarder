@@ -25,12 +25,6 @@ ext.enableXaop = gradle.startParameter.taskNames.any { name ->
 }
 println "[XAOP] enable = ${enableXaop}, tasks = ${gradle.startParameter.taskNames}"
 
-def keyProps = new Properties()
-def keyPropsFile = rootProject.file('keystore/keystore.properties')
-if (keyPropsFile.exists()) {
-    keyProps.load(new FileInputStream(keyPropsFile))
-}
-
 //打包时，记得设置true启用
 if (isNeedPackage.toBoolean() && isUseBooster.toBoolean()) {
     apply plugin: 'com.didiglobal.booster'
@@ -92,21 +86,6 @@ android {
         }
     }
 
-    signingConfigs {
-        release {
-            keyAlias keyProps['keyAlias']
-            keyPassword keyProps['keyPassword']
-            storeFile keyProps['storeFile'] ? file(keyProps['storeFile']) : null
-            storePassword keyProps['storePassword']
-        }
-        debug {
-            keyAlias keyProps['keyAlias']
-            keyPassword keyProps['keyPassword']
-            storeFile keyProps['storeFile'] ? file(keyProps['storeFile']) : null
-            storePassword keyProps['storePassword']
-        }
-    }
-
     buildTypes {
         release {
             // 调试模式开关
@@ -119,7 +98,6 @@ android {
             // 混淆配置
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
             signingConfig = null // Sign the finished APK outside Gradle.
-            buildConfigField "String", "APP_ID_UMENG", '""'
             buildConfigField "boolean", "DISABLE_R8_WARNINGS", "true"
         }
         debug {
@@ -131,25 +109,6 @@ android {
             minifyEnabled false
             // 混淆配置
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            if (isNeedPackage.toBoolean()) {
-                signingConfig signingConfigs.release
-                if (file('local.properties').exists()) {
-                    Properties properties = new Properties()
-                    properties.load(project.rootProject.file('local.properties').newDataInputStream())
-                    def appID = properties.getProperty("APP_ID_UMENG")
-                    if (appID != null) {
-                        buildConfigField "String", "APP_ID_UMENG", appID
-                    } else {
-                        buildConfigField "String", "APP_ID_UMENG", '"60254fc7425ec25f10f4293e"'
-                    }
-                } else {
-                    buildConfigField "String", "APP_ID_UMENG", '"60254fc7425ec25f10f4293e"'
-                }
-            } else {
-                signingConfig signingConfigs.debug
-                buildConfigField "String", "APP_ID_UMENG", '"60254fc7425ec25f10f4293e"'
-            }
-
             // 屏蔽 R8 stack map warning
             buildConfigField "boolean", "DISABLE_R8_WARNINGS", "true"
         }
@@ -293,10 +252,6 @@ dependencies {
     implementation 'com.github.xuexiangjys.AgentWeb:agentweb-download:1.0.1'//选填
     //屏幕适配AutoSize：https://github.com/JessYanCoding/AndroidAutoSize
     implementation 'me.jessyan:autosize:1.2.1'
-    //友盟统计
-    implementation 'com.umeng.umsdk:common:9.8.9'
-    implementation 'com.umeng.umsdk:asms:1.8.7.2'
-    implementation 'com.umeng.umsdk:uyumao:1.1.4'
 
     //预加载占位控件
     implementation 'me.samlss:broccoli:1.0.0'
