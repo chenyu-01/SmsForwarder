@@ -13,7 +13,6 @@ import cn.ppps.forwarder.core.Core
 import cn.ppps.forwarder.database.entity.Rule
 import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.utils.Log
-import cn.ppps.forwarder.utils.PACKAGE_NAME
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.Worker
 import cn.ppps.forwarder.workers.SendWorker
@@ -80,7 +79,7 @@ class NotificationService : NotificationListenerService() {
 
             val from = sbn.packageName
             //自身通知跳过
-            if (PACKAGE_NAME == sbn.packageName) return
+            if (packageName == sbn.packageName) return
             // 标题
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
             // 通知内容

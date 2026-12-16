@@ -1146,11 +1146,8 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
 
     //调试模式
     private fun switchDebugMode(@SuppressLint("UseSwitchCompatOrMaterialCode") switchDebugMode: SwitchButton) {
-        switchDebugMode.isChecked = SettingUtils.enableDebugMode
-        switchDebugMode.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            SettingUtils.enableDebugMode = isChecked
-            App.isDebug = isChecked
-        }
+        switchDebugMode.isChecked = false
+        switchDebugMode.isEnabled = false
     }
 
     //多语言设置

@@ -89,6 +89,8 @@
     </queries>
 
     <application
+        android:allowBackup="false"
+        tools:replace="android:allowBackup"
         android:name=".App"
         android:configChanges="screenSize|keyboardHidden|orientation|keyboard"
         android:defaultToDeviceProtectedStorage="true"

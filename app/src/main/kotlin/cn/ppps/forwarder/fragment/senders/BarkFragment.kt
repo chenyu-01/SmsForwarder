@@ -127,6 +127,10 @@ class BarkFragment : BaseFragment<FragmentSendersBarkBinding?>(), View.OnClickLi
 
         //新增
         if (senderId <= 0) {
+            transformation = "AES256/GCM/NoPadding"
+            binding!!.spEncryptionAlgorithm.setSelectedItem(transformation)
+            binding!!.etEncryptionIv.isEnabled = false
+            binding!!.sbCall.isChecked = false
             titleBar?.setSubTitle(getString(R.string.add_sender))
             binding!!.btnDel.setText(R.string.discard)
             return
